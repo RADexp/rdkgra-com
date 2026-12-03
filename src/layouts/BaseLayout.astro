@@ -144,7 +144,7 @@ const navItems = [
           var a = e.target.closest && e.target.closest('.lang-link');
           if (a) {
             try {
-              localStorage.setItem('langChosen', '1');
+              localStorage.setItem('langChoice', a.getAttribute('hreflang') || '');
             } catch (_) {}
           }
         },
