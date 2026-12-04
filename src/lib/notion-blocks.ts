@@ -105,21 +105,33 @@ async function fetchAllBlocks(client: Client, blockId: string): Promise<BlockObj
 }
 
 // Renderer treści strony Notion → uproszczony model bloków (v1).
-// Obsługiwane: nagłówki h1–h3, listy (bulleted), akapity (bold/italic/code/link),
+// Obsługiwane: nagłówki h1–h3, listy (bulleted i numbered), kolumny
+// (column_list → obok siebie, na mobile jedna pod drugą), akapity (bold/italic/code/link),
 // cytaty (quote → pull-quote), bloki kodu (code), obrazki (image, pobierane
 // i self-hostowane przy buildzie), YouTube (paragraf-tylko-link, blok video,
 // blok embed), divider (niewidoczny znacznik — patrz excerptFrom). Reszta
 // pomijana w v1.
 export async function getContentBlocks(client: Client, pageId: string): Promise<ContentBlock[]> {
-  const blocks = await fetchAllBlocks(client, pageId);
+  return convertBlocks(client, await fetchAllBlocks(client, pageId));
+}
+
+async function convertBlocks(client: Client, blocks: BlockObjectResponse[]): Promise<ContentBlock[]> {
   const out: ContentBlock[] = [];
   let pendingList: string[] = [];
+  let pendingListType: 'ul' | 'ol' = 'ul';
 
   const flushList = () => {
     if (pendingList.length) {
-      out.push({ type: 'ul', items: pendingList });
+      out.push({ type: pendingListType, items: pendingList });
       pendingList = [];
     }
+  };
+  // Kolejne elementy listy tego samego rodzaju łączymy w jedną listę;
+  // zmiana rodzaju (punktowana ↔ numerowana) zaczyna nową.
+  const pushListItem = (kind: 'ul' | 'ol', html: string) => {
+    if (pendingList.length && pendingListType !== kind) flushList();
+    pendingListType = kind;
+    pendingList.push(html);
   };
 
   for (const block of blocks) {
@@ -137,8 +149,21 @@ export async function getContentBlocks(client: Client, pageId: string): Promise<
         out.push({ type: 'h3', html: richTextToHtml(block.heading_3.rich_text) });
         break;
       case 'bulleted_list_item':
-        pendingList.push(richTextToHtml(block.bulleted_list_item.rich_text));
+        pushListItem('ul', richTextToHtml(block.bulleted_list_item.rich_text));
         break;
+      case 'numbered_list_item':
+        pushListItem('ol', richTextToHtml(block.numbered_list_item.rich_text));
+        break;
+      case 'column_list': {
+        flushList();
+        const columns: ContentBlock[][] = [];
+        for (const col of await fetchAllBlocks(client, block.id)) {
+          if (col.type !== 'column') continue;
+          columns.push(await convertBlocks(client, await fetchAllBlocks(client, col.id)));
+        }
+        if (columns.some((c) => c.length)) out.push({ type: 'columns', columns });
+        break;
+      }
       case 'paragraph': {
         flushList();
         const plain = richTextPlain(block.paragraph.rich_text);

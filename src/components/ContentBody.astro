@@ -3,11 +3,12 @@ import type { ContentBlock } from '../lib/types';
 
 interface Props {
   blocks: ContentBlock[];
+  nested?: boolean; // treść kolumny (bez stylu „lead” dla pierwszego akapitu)
 }
-const { blocks } = Astro.props;
+const { blocks, nested = false } = Astro.props;
 ---
 
-<div class="content-body">
+<div class:list={['content-body', { 'content-body--nested': nested }]}>
   {
     blocks.map((b) => {
       if (b.type === 'h1') return <h1 set:html={b.html} />;
@@ -28,6 +29,22 @@ const { blocks } = Astro.props;
               <li set:html={item} />
             ))}
           </ul>
+        );
+      if (b.type === 'ol')
+        return (
+          <ol>
+            {(b.items ?? []).map((item) => (
+              <li set:html={item} />
+            ))}
+          </ol>
+        );
+      if (b.type === 'columns' && b.columns)
+        return (
+          <div class="content-columns" style={`--cols: ${b.columns.length}`}>
+            {b.columns.map((col) => (
+              <Astro.self blocks={col} nested />
+            ))}
+          </div>
         );
       if (b.type === 'image' && b.src)
         return (
@@ -87,7 +104,7 @@ const { blocks } = Astro.props;
     margin: 20px 0 0;
   }
   /* Pierwszy akapit = lead (większy, cieplejszy) */
-  .content-body > :global(p:first-child) {
+  .content-body:not(.content-body--nested) > :global(p:first-child) {
     font-size: 22px;
     color: var(--color-muted);
   }
@@ -102,6 +119,10 @@ const { blocks } = Astro.props;
     border-bottom: 1px solid var(--color-underline);
     text-decoration: none;
     transition: color 0.15s ease;
+  }
+  /* Pogrubiony link zostaje w kolorze linku (nie w kolorze <strong>) */
+  .content-body :global(a strong) {
+    color: inherit;
   }
   .content-body :global(a:hover) {
     color: var(--g-magenta);
@@ -122,11 +143,44 @@ const { blocks } = Astro.props;
     line-height: 1.6;
     padding-left: 26px;
   }
-  .content-body :global(li)::before {
+  .content-body :global(ul > li)::before {
     content: '—';
     position: absolute;
     left: 0;
     color: var(--color-accent);
+  }
+
+  /* Listy numerowane — numer w kolorze akcentu, w miejscu myślnika */
+  .content-body :global(ol) {
+    margin: 20px 0 0;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: ol-item;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .content-body :global(ol > li) {
+    counter-increment: ol-item;
+  }
+  .content-body :global(ol > li)::before {
+    content: counter(ol-item) '.';
+    position: absolute;
+    left: 0;
+    color: var(--color-accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Kolumny (column_list z Notion) — obok siebie, na mobile jedna pod drugą */
+  .content-body :global(.content-columns) {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    gap: 24px;
+    margin: 30px 0 0;
+    align-items: start;
+  }
+  .content-body :global(.content-body--nested > :first-child) {
+    margin-top: 0;
   }
 
   /* Pull-quote (cytat z Notion) — gradientowa lewa krawędź */
@@ -217,10 +271,15 @@ const { blocks } = Astro.props;
       line-height: 1.7;
       margin-top: 16px;
     }
-    .content-body > :global(p:first-child) {
+    .content-body:not(.content-body--nested) > :global(p:first-child) {
       font-size: 18px;
     }
-    .content-body :global(ul) {
+    .content-body :global(.content-columns) {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .content-body :global(ul),
+    .content-body :global(ol) {
       margin-top: 16px;
       gap: 10px;
     }

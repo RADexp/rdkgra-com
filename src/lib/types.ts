@@ -6,7 +6,7 @@ export type Locale = 'pl' | 'en';
 export type EntryType = 'article' | 'page' | 'home' | 'project';
 
 export interface ContentBlock {
-  type: 'h1' | 'h2' | 'h3' | 'p' | 'ul' | 'quote' | 'code' | 'youtube' | 'image' | 'divider';
+  type: 'h1' | 'h2' | 'h3' | 'p' | 'ul' | 'ol' | 'quote' | 'code' | 'youtube' | 'image' | 'divider' | 'columns';
   html?: string;
   items?: string[];
   youtubeId?: string;
@@ -14,6 +14,7 @@ export interface ContentBlock {
   lang?: string; // język bloku code (np. 'javascript')
   src?: string; // lokalna ścieżka obrazka pobranego przy buildzie (patrz notion-blocks.ts)
   alt?: string; // podpis obrazka z Notion (caption)
+  columns?: ContentBlock[][]; // treść kolejnych kolumn (column_list z Notion)
 }
 
 export interface Entry {
