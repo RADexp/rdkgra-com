@@ -53,20 +53,44 @@ function truncate(text: string): string {
 // wstawił — patrz notion-blocks.ts), inaczej zachowanie sprzed tej funkcji:
 // tylko pierwszy akapit treści. Divider sam w sobie jest niewidoczny na
 // podstronie wpisu (patrz ContentBody) — to czysto autorski znacznik cięcia.
+// Tekst bloku do leadu: akapit albo lista (punktowana / numerowana).
+// Elementy listy łączymy w jedno zdanie, dokładając kropkę, gdy jej brak.
+function blockText(b: ContentBlock): string {
+  if (b.type === 'p' && b.html) return stripHtml(b.html);
+  if ((b.type === 'ul' || b.type === 'ol') && b.items) {
+    return b.items
+      .map((i) => stripHtml(i))
+      .filter(Boolean)
+      .map((t) => (/[.!?…:;]$/.test(t) ? t : `${t}.`))
+      .join(' ');
+  }
+  return '';
+}
+
+// Bez dividera zbieramy kolejne akapity/listy od początku, aż lead ma
+// sensowną długość (np. krótkie „TL;DR" + lista pod nim). Długi pierwszy
+// akapit wystarcza sam — jak dotąd.
+const MIN_EXCERPT = 80;
+
 function excerptFrom(content: ContentBlock[]): string | undefined {
   const dividerIdx = content.findIndex((b) => b.type === 'divider');
 
   if (dividerIdx === -1) {
-    const first = content.find((b) => b.type === 'p' && b.html);
-    if (!first?.html) return undefined;
-    const text = stripHtml(first.html);
+    const parts: string[] = [];
+    for (const b of content) {
+      const t = blockText(b);
+      if (!t) continue;
+      parts.push(t);
+      if (parts.join(' ').length >= MIN_EXCERPT) break;
+    }
+    const text = parts.join(' ').trim();
     return text ? truncate(text) : undefined;
   }
 
   const text = content
     .slice(0, dividerIdx)
-    .filter((b) => b.type === 'p' && b.html)
-    .map((b) => stripHtml(b.html!))
+    .map(blockText)
+    .filter(Boolean)
     .join(' ')
     .trim();
   return text ? truncate(text) : undefined;
